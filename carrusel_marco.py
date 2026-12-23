@@ -35,6 +35,7 @@ import smtplib
 import uuid
 import traceback
 from urllib.request import urlopen, Request
+import subprocess
 
 try:
     from PIL import Image, ImageTk, ExifTags
@@ -1637,6 +1638,7 @@ class DigitalFrame(tk.Tk):
         self.poller.start()
         self._poll_queue()
         self._check_night_mode()
+        self._check_daily_reboot() 
 
         # pre-fetch weather
         threading.Thread(target=self.weather.fetch_all, daemon=True).start()
@@ -1699,6 +1701,25 @@ class DigitalFrame(tk.Tk):
                 self.show_slideshow()
                 
         self.after(5000, self._check_night_mode)
+
+    # ── reinicio diario ──────────────────────────────────────────────
+    def _check_daily_reboot(self):
+        reboot_h = self.cfg.get("reboot_hour", 2)   # None en config = desactivado
+        if reboot_h is not None:
+            now = datetime.datetime.now()
+            try:
+                with open("/proc/uptime") as f:
+                    uptime_s = float(f.read().split()[0])
+            except Exception:
+                uptime_s = 0
+
+            # Solo reinicia si es la hora indicada Y la Pi lleva más de 1 h encendida.
+            # Así, si vuelve a arrancar a las 2:03, no entra en un bucle de reinicios.
+            if now.hour == reboot_h and uptime_s > 3600:
+                print("[REBOOT] Reinicio diario programado…")
+                subprocess.Popen(["sudo", "-n", "/sbin/reboot"])
+
+        self.after(60_000, self._check_daily_reboot)   # revisa cada minuto
 
     # ── background queue ─────────────────────────────────────────────
     def _poll_queue(self):
